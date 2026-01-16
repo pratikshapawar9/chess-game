@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Ultimate Chess Game</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+/* ================= THEMES ================= */
+body.theme1  { --light:#f1e6d0; --dark:#5a3a1a; --frame:#3a1c0a; }
+body.theme2  { --light:#e8f0ff; --dark:#1e2a44; --frame:#0d1321; }
+body.theme3  { --light:#f5eaff; --dark:#3b1b5a; --frame:#1a082a; }
+body.theme4  { --light:#ffe9e9; --dark:#5a1b1b; --frame:#2a0808; }
+body.theme5  { --light:#e9fff3; --dark:#104030; --frame:#061f17; }
+
+body{
+  margin:0;
+  min-height:100vh;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  font-family:Arial;
+  background:#050505;
+}
+
+/* CONTROLS */
+.controls{
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+  justify-content:center;
+  margin-bottom:12px;
+}
+button{
+  padding:10px 18px;
+  border:none;
+  border-radius:16px;
+  font-weight:bold;
+  cursor:pointer;
+  background:linear-gradient(135deg,#00c6ff,#0072ff);
+  color:#fff;
+  box-shadow:0 6px 14px #000;
+}
+
+/* BOARD */
+.board{
+  width:90vw;
+  max-width:420px;
+  aspect-ratio:1/1;
+  display:grid;
+  grid-template-columns:repeat(8,1fr);
+  grid-template-rows:repeat(8,1fr);
+  border-radius:20px;
+  padding:8px;
+  background:linear-gradient(145deg,var(--frame),#000);
+  box-shadow:0 25px 45px rgba(0,0,0,0.8);
+}
+.board.flip{ transform:rotate(180deg); }
+.board.flip .square{ transform:rotate(180deg); }
+
+.square{
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  font-size:7vw;
+  user-select:none;
+}
+.light{ background:linear-gradient(145deg,var(--light),#d6cbb5); }
+.dark{ background:linear-gradient(145deg,var(--dark),#000); }
+
+/* PIECES */
+.whitePiece{
+  color:#fff;
+  text-shadow:0 0 12px gold;
+}
+.blackPiece{
+  color:#0c1a12;
+  text-shadow:0 0 12px #00ff99;
+}
+
+/* SETTINGS MODAL */
+.modal{
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,.6);
+  display:none;
+  justify-content:center;
+  align-items:center;
+}
+.modal.active{ display:flex; }
+.modalBox{
+  background:#111;
+  padding:20px;
+  border-radius:18px;
+  width:260px;
+  text-align:center;
+}
+.modalBox h2{ color:#00ffcc; }
+.modalBox button{ width:100%; margin:6px 0; }
+
+/* LOGIN BOX */
+#authBox{
+  position:fixed;
+  inset:0;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  background:rgba(0,0,0,0.85);
+  flex-direction:column;
+  gap:10px;
+}
+#authBox input{
+  padding:10px;
+  width:200px;
+  border-radius:12px;
+  border:none;
+  outline:none;
+}
+#authBox button{
+  width:220px;
+}
+</style>
+</head>
+
+<body class="theme1">
+
+<!-- LOGIN SYSTEM -->
+<div id="authBox">
+  <h2>Login to Play</h2>
+  <input type="email" id="email" placeholder="Email" />
+  <input type="password" id="password" placeholder="Password" />
+  <button onclick="createAccount()">Create Account</button>
+  <button onclick="login()">Login</button>
+  <hr style="width:220px;">
+  <button onclick="googleLogin()">Login with Google</button>
+</div>
+
+<!-- GAME CONTROLS -->
+<div class="controls">
+  <button onclick="undo()">↩ Undo</button>
+  <button onclick="toggleMode()" id="modeBtn">👤 Player vs Bot</button>
+  <button onclick="toggleSide()" id="sideBtn">⚪ White</button>
+  <button onclick="openSettings()">⚙ Settings</button>
+</div>
+
+<!-- BOARD -->
+<div id="board" class="board"></div>
+
+<!-- SETTINGS -->
+<div id="settings" class="modal">
+  <div class="modalBox">
+    <h2>⚙ Settings</h2>
+    <button onclick="changeTheme()">🎨 Theme</button>
+    <button onclick="toggleSound()">🔊 Sound ON / OFF</button>
+    <button onclick="restart()">⟳ Restart</button>
+    <button onclick="closeSettings()">❌ Close</button>
+  </div>
+</div>
+
+<script type="module">
+/* ========= FIREBASE LOGIN SYSTEM ========= */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import {
+  getAuth,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  GoogleAuthProvider,
+  signInWithPopup,
+  onAuthStateChanged,
+  signOut
+} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBRj7FC3pUc57Pwm0l3MKcbAzXOluYl4D8",
+  authDomain: "prochess-5e9d5.firebaseapp.com",
+  databaseURL: "https://prochess-5e9d5-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "prochess-5e9d5",
+  storageBucket: "prochess-5e9d5.firebasestorage.app",
+  messagingSenderId: "834036863923",
+  appId: "1:834036863923:web:1f0fe5cd1527773208b1c6",
+  measurementId: "G-E8PZGQNR09"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const provider = new GoogleAuthProvider();
+
+/* CREATE ACCOUNT */
+window.createAccount = function(){
+  const email = document.getElementById("email").value;
+  const password = document.getElementById("password").value;
+  if(!email || !password){ alert("Email aur Password required"); return; }
+  createUserWithEmailAndPassword(auth,email,password)
+    .then(()=>alert("Account Created"))
+    .catch(err=>alert(err.message));
+}
+
+/* LOGIN */
+window.login = function(){
+  const email = document.getElementById("email").value;
+  const password = document.getElementById("password").value;
+  signInWithEmailAndPassword(auth,email,password)
+    .catch(err=>alert(err.message));
+}
+
+/* GOOGLE LOGIN */
+window.googleLogin = function(){
+  signInWithPopup(auth,provider).catch(err=>alert(err.message));
+}
+
+/* LOGOUT */
+window.logout = function(){ signOut(auth); }
+
+/* AUTH STATE */
+onAuthStateChanged(auth,user=>{
+  if(user){
+    document.getElementById("authBox").style.display="none";
+    console.log("User UID:",user.uid);
+  } else {
+    document.getElementById("authBox").style.display="flex";
+  }
+});
+
+/* ========= SOUND ========= */
+const AudioCtx=window.AudioContext||window.webkitAudioContext;
+const audioCtx=new AudioCtx();
+let soundOn=true;
+function playSound(f){
+  if(!soundOn) return;
+  const o=audioCtx.createOscillator();
+  const g=audioCtx.createGain();
+  o.frequency.value=f; g.gain.value=0.15;
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(); o.stop(audioCtx.currentTime+.12);
+}
+
+/* ========= GAME DATA ========= */
+const board=document.getElementById("board");
+const settings=document.getElementById("settings");
+const themes=["theme1","theme2","theme3","theme4","theme5"];
+let themeIndex=0;
+
+let vsPlayer=false;
+let playerSide="white";
+let turn="white";
+let selected=null;
+let history=[];
+
+const start=[
+"♜","♞","♝","♛","♚","♝","♞","♜",
+"♟","♟","♟","♟","♟","♟","♟","♟",
+"","","","","","","","",
+"","","","","","","","",
+"","","","","","","","",
+"","","","","","","","",
+"♙","♙","♙","♙","♙","♙","♙","♙",
+"♖","♘","♗","♕","♔","♗","♘","♖"
+];
+let pieces=[...start];
+
+const W=p=>"♙♖♘♗♕♔".includes(p);
+const B=p=>"♟♜♞♝♛♚".includes(p);
+
+/* ========= DRAW ========= */
+function draw(){
+  board.innerHTML="";
+  playerSide==="black"?board.classList.add("flip"):board.classList.remove("flip");
+  for(let i=0;i<64;i++){
+    const s=document.createElement("div");
+    s.className="square "+(((i+Math.floor(i/8))%2)?"dark":"light");
+    if(pieces[i]){
+      s.textContent=pieces[i];
+      s.classList.add(W(pieces[i])?"whitePiece":"blackPiece");
+    }
+    s.onclick=()=>click(i);
+    board.appendChild(s);
+  }
+}
+
+/* ========= MOVE ========= */
+function click(i){
+  audioCtx.resume();
+  if(turn!==playerSide && !vsPlayer) return;
+
+  if(selected!==null){
+    if(legal(selected,i)){
+      history.push({f:selected,t:i,p1:pieces[selected],p2:pieces[i],turn});
+      pieces[i]=pieces[selected];
+      pieces[selected]="";
+      playSound(400);
+      turn=turn==="white"?"black":"white";
+      selected=null;
+      draw();
+      if(!vsPlayer) setTimeout(botMove,300);
+    }else selected=null;
+  }else if(pieces[i] && ((turn==="white"&&W(pieces[i]))||(turn==="black"&&B(pieces[i])))){
+    selected=i;
+    playSound(200);
+  }
+}
+
+/* ========= BOT ========= */
+function botMove(){
+  const moves=[];
+  for(let f=0;f<64;f++)
+    if(pieces[f] && ((turn==="white"&&W(pieces[f]))||(turn==="black"&&B(pieces[f]))))
+      for(let t=0;t<64;t++)
+        if(legal(f,t)) moves.push({f,t});
+  if(!moves.length) return;
+  const m=moves[Math.floor(Math.random()*moves.length)];
+  pieces[m.t]=pieces[m.f];
+  pieces[m.f]="";
+  turn=turn==="white"?"black":"white";
+  playSound(300);
+  draw();
+}
+
+/* ========= RULES ========= */
+function legal(f,t){
+  const p=pieces[f],fr=Math.floor(f/8),fc=f%8,tr=Math.floor(t/8),tc=t%8;
+  const dr=tr-fr,dc=tc-fc,tg=pieces[t];
+  if(!p||f===t) return false;
+  if(tg&&((W(p)&&W(tg))||(B(p)&&B(tg)))) return false;
+  if(p==="♙") return (dc===0&&dr===-1&&!tg)||(Math.abs(dc)===1&&dr===-1&&B(tg));
+  if(p==="♟") return (dc===0&&dr===1&&!tg)||(Math.abs(dc)===1&&dr===1&&W(tg));
+  if("♘♞".includes(p)) return Math.abs(dr*dc)===2;
+  if("♔♚".includes(p)) return Math.abs(dr)<=1&&Math.abs(dc)<=1;
+  if("♖♜".includes(p)&&(dr===0||dc===0)) return clear(f,t);
+  if("♗♝".includes(p)&&Math.abs(dr)===Math.abs(dc)) return clear(f,t);
+  if("♕♛".includes(p)&&(dr===0||dc===0||Math.abs(dr)===Math.abs(dc))) return clear(f,t);
+}
+function clear(f,t){
+  let r=Math.sign(Math.floor(t/8)-Math.floor(f/8));
+  let c=Math.sign(t%8-f%8);
+  let i=f+r*8+c;
+  while(i!==t){ if(pieces[i]) return false; i+=r*8+c; }
+  return true;
+}
+
+/* ========= UI ========= */
+function undo(){
+  if(!history.length) return;
+  const m=history.pop();
+  pieces[m.f]=m.p1; pieces[m.t]=m.p2; turn=m.turn;
+  draw();
+}
+function restart(){
+  pieces=[...start];
+  history=[];turn="white";
+  draw(); closeSettings();
+}
+function toggleMode(){
+  vsPlayer=!vsPlayer;
+  modeBtn.innerText=vsPlayer?"👤 Player vs Player":"👤 Player vs Bot";
+  restart();
+}
+function toggleSide(){
+  playerSide=playerSide==="white"?"black":"white";
+  sideBtn.innerText=playerSide==="white"?"⚪ White":"⚫ Black";
+  restart();
+}
+function changeTheme(){
+  document.body.classList.remove(themes[themeIndex]);
+  themeIndex=(themeIndex+1)%themes.length;
+  document.body.classList.add(themes[themeIndex]);
+}
+function toggleSound(){ soundOn=!soundOn; }
+function openSettings(){ settings.classList.add("active"); }
+function closeSettings(){ settings.classList.remove("active"); }
+
+draw();
+</script>
+</body>
+</html>
